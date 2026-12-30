@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Patient Registry</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; color: #1a1a1a; }
+  h1 { font-size: 1.4rem; }
+  .filters { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  input, button { padding: .4rem .6rem; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  th, td { border-bottom: 1px solid #ddd; padding: .4rem; text-align: left; }
+  th { background: #f5f5f5; }
+  .muted { color: #777; }
+  .error { color: #b00020; }
+</style>
+</head>
+<body>
+<h1>Registered patients</h1>
+<div class="filters">
+  <input id="last" placeholder="Last name">
+  <input id="dob" placeholder="DOB MM/DD/YYYY">
+  <input id="phone" placeholder="Phone (10 digits)">
+  <button id="search">Search</button>
+  <button id="reset">Clear</button>
+</div>
+<p id="status" class="muted"></p>
+<table>
+  <thead>
+    <tr><th>Name</th><th>DOB</th><th>Sex</th><th>Phone</th><th>City, State</th><th>Insurance</th><th>Created (UTC)</th></tr>
+  </thead>
+  <tbody id="rows"></tbody>
+</table>
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  function cell(tr, text) {
+    const td = document.createElement("td");
+    td.textContent = text ?? "";   // textContent, never innerHTML, so stored text can't inject markup
+    tr.appendChild(td);
+  }
+
+  async function load() {
+    const params = new URLSearchParams();
+    if ($("last").value.trim()) params.set("last_name", $("last").value.trim());
+    if ($("dob").value.trim()) params.set("date_of_birth", $("dob").value.trim());
+    if ($("phone").value.trim()) params.set("phone_number", $("phone").value.trim());
+    $("status").className = "muted";
+    $("status").textContent = "Loading...";
+    try {
+      const res = await fetch("/patients?" + params.toString());
+      const body = await res.json();
+      if (body.error) {
+        $("status").className = "error";
+        $("status").textContent = body.error.message;
+        return;
+      }
+      const tbody = $("rows");
+      tbody.innerHTML = "";
+      body.data.forEach((r) => {
+        const tr = document.createElement("tr");
+        cell(tr, `${r.first_name} ${r.last_name}`);
+        cell(tr, r.date_of_birth);
+        cell(tr, r.sex);
+        cell(tr, r.phone_number);
+        cell(tr, `${r.city}, ${r.state}`);
+        cell(tr, r.insurance_provider || "—");
+        cell(tr, (r.created_at || "").replace("T", " ").slice(0, 19));
+        tbody.appendChild(tr);
+      });
+      $("status").textContent = `${body.data.length} patient(s)`;
+    } catch (e) {
+      $("status").className = "error";
+      $("status").textContent = "Could not reach the API.";
+    }
+  }
+
+  $("search").onclick = load;
+  $("reset").onclick = () => { ["last", "dob", "phone"].forEach((id) => ($(id).value = "")); load(); };
+  load();
+</script>
+</body>
+</html>
